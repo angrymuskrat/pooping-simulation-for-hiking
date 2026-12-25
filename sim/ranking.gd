@@ -1,21 +1,24 @@
 extends Control
+const Params=preload("res://parameters.gd")
 
-const Series=preload("res://series.gd")
+const Series=preload("res://competition.gd")
 const GREEN="63edc7"
 const GREY="a9bdcb"
 const AMBER="ffbd63"
 const RED="f88276"
 const WHITE="edf4f7"
-const TABS=["Локации","Позы","Все 20 вариантов","Сравнить М / Ж"]
+const PAGE=5
+const TABS=["Локации","Позы","Все 40 вариантов","Сравнить М / Ж"]
 var lab
 var run
 var saved=[]
+var replay_weather
 var page=0
 var tab=0
 var selected=0
-var stage=2
+var retired=[]
 var ground=1
-var idx=4
+var idx=8
 var cap
 var start_button
 var export_button
@@ -26,7 +29,6 @@ var reset
 var tab_buttons=[]
 var site_rows=[]
 var message=""
-var hover=null
 var paused=false
 var profile_button
 var profile=0
@@ -35,7 +37,6 @@ func cycle_profile():
 	profile=(profile+1)%4
 	if tab==3: tab=0
 	run.profile=profile
-	run.finish()
 	page=0
 	selected=0
 	message=""
@@ -50,9 +51,9 @@ func setup(host):
 	for i in TABS.size():
 		tab_buttons.append(lab.button(self,Vector2([36,197,329,557][i],99),[150,121,217,198][i],TABS[i],switch_tab.bind(i)))
 	cap=SpinBox.new()
-	cap.min_value=10
-	cap.max_value=750
-	cap.step=10
+	cap.min_value=Params.HAND_MIN_N
+	cap.max_value=Params.HAND_MAX_N
+	cap.step=Params.HAND_STEP_N
 	cap.position=Vector2(805,30)
 	cap.size=Vector2(103,42)
 	add_child(cap)
@@ -69,11 +70,11 @@ func setup(host):
 
 func open():
 	visible=true
-	if run==null:
-		saved=lab.parameters()
+	if run==null or lab.ankle.value!=saved[11] or (lab.cap.value!=saved[7] and (replay_weather==null or lab.cap.value!=run.cap)):
 		cap.set_value_no_signal(lab.cap.value)
 		begin()
 	else:
+		if replay_weather==null: saved=lab.parameters()
 		sync()
 
 func close():
@@ -81,17 +82,19 @@ func close():
 	lab.get_viewport().gui_release_focus()
 
 func begin():
+	if run!=null and not run.done:
+		run.cancel()
+		retired.append(run)
 	saved=lab.parameters()
-	run=Series.new(cap.value)
+	replay_weather=null
+	run=Series.new(cap.value,lab.ankle_limit())
 	run.profile=profile
 	paused=false
 	message=""
-	hover=null
 	page=0
 	selected=0
-	stage=2
 	ground=1
-	idx=4
+	idx=8
 	sync()
 
 func toggle():
@@ -100,9 +103,20 @@ func toggle():
 		paused=not paused
 		sync()
 
+func _exit_tree():
+	if run!=null:
+		run.cancel()
+		run.join()
+	for previous in retired: previous.join()
+
 func _process(_delta):
+	for i in range(retired.size()-1,-1,-1):
+		var previous=retired[i]
+		if previous.jobs.keys().all(func(job): return WorkerThreadPool.is_task_completed(job)):
+			previous.join()
+			retired.remove_at(i)
 	if visible and run!=null and not run.done and not paused:
-		if run.tick(8500): sync()
+		if run.tick(): sync()
 		queue_redraw()
 
 func switch_tab(i):
@@ -112,53 +126,58 @@ func switch_tab(i):
 	sync()
 
 func turn(d):
-	page=clampi(page+d,0,3)
-	selected=page*5
+	page=clampi(page+d,0,(site_rows.size()-1)/PAGE)
+	selected=page*PAGE
 	sync()
 
 func group():
-	return [run.sites,run.poses,run.rows][tab]
+	var book=run.rankings[profile]
+	return [book.sites,book.poses,book.rows][tab]
 
 func sync():
 	if run==null: return
 	var ready=run.done and run.errors==0
 	profile_button.disabled=not ready
-	profile_button.text="Два профиля" if tab==3 else "Профиль   ·   "+Series.Flight.MODES[profile]
+	profile_button.text="Два профиля" if tab==3 else "Профиль   ·   "+Series.PROFILES[profile]
 	site_rows=group() if ready and tab!=3 else []
 	for i in TABS.size():
 		tab_buttons[i].modulate=Color(GREEN if tab==i else WHITE)
 		tab_buttons[i].disabled=not ready
 	start_button.text="Новая серия" if run.done else ("Продолжить" if paused else "Пауза")
 	cap.editable=run.done
-	prev.visible=ready and tab==2
+	prev.visible=ready and site_rows.size()>PAGE
 	next.visible=prev.visible
 	prev.disabled=page==0
-	next.disabled=page==3
+	next.disabled=(page+1)*PAGE>=site_rows.size()
 	export_button.disabled=not ready
 	replay_button.visible=ready and tab!=3
 	reset.visible=ready and tab!=3
 	if ready and tab!=3:
-		var r=site_rows[selected].stages[stage].trials[ground*16+idx]
-		replay_button.disabled=r.state=="invalid"
+		replay_button.disabled=site_rows[selected].cases[ground].nominal.boundary==null
 	queue_redraw()
 
 func apply(params):
 	lab.locked=true
 	lab.sliders[0].value=params[1]
-	lab.wet=params[6]
+	lab.weather=params[6]
+	lab.hook.value=params[10]
+	lab.ankle.value=params[11]
 	lab.cap.value=params[7]
+	lab.no_stream=params.size()>12 and params[12]
 	lab.body=params[9] if params.size()>9 else 0
 	lab.apply_pose(params[0],params.slice(2,6),params[8])
 	lab.reset_view()
 	close()
 
 func restore():
+	replay_weather=null
 	apply(saved)
 
 func replay():
-	var r=site_rows[selected]
-	var v=r.stages[stage].v
-	apply([r.mode,Series.TEST[idx],v[0],v[1],v[2],v[3],ground==1,run.cap,stage==2 and r.mode!=0,profile if profile<3 else 0])
+	var r=site_rows[selected].cases[ground]
+	var v=r.v
+	replay_weather=run.grounds[ground]
+	apply([r.mode,idx,v[0],v[1],v[2],v[3],replay_weather,run.cap,r.mode!=0,r.body,100.0*r.hook/Params.HOOK_MAX_N,run.ankle_limit,profile==3])
 	lab.flight.choose(maxi(0,profile-1))
 
 func export_csv():
@@ -174,168 +193,113 @@ func rect(x,y,w,h,c):
 func txt(x,y,s,px=17,c=WHITE):
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(c))
 
-func cell(pos):
-	var x=int(floor((pos.x-302)/46.0))
-	var y=int(floor((pos.y-602)/34.0))
-	if x<0 or x>=16 or y<0 or y>=6: return null
-	return Vector2i(x,y)
-
 func _gui_input(e):
-	if tab==3 and run and run.done and not run.errors and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-		var column=1 if e.position.x<720 else 2
-		for section in 2:
-			var top=[242,509][section]
-			var index=floori((e.position.y-top)/51)
-			if index>=0 and index<3+section:
-				profile=column
-				run.profile=profile
-				run.finish()
-				switch_tab(section)
-				selected=index
-				stage=2
-				sync()
-				return
-	if site_rows.is_empty(): return
-	if e is InputEventMouseMotion:
-		var h=cell(e.position)
-		if hover!=h:
-			hover=h
-			queue_redraw()
-		mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if h!=null or (e.position.y>=202 and e.position.y<202+min(5,site_rows.size())*54) else Control.CURSOR_ARROW
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-		var hit=cell(e.position)
-		if hit!=null:
-			idx=hit.x
-			ground=hit.y%2
-			stage=hit.y/2
+	if not run or not run.done or run.errors: return
+	if not e is InputEventMouseButton or not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT: return
+	var x=e.position.x
+	var y=e.position.y
+	if tab==3:
+		var i=floori((y-234)/63)
+		if i>=0 and i<Series.TECHNIQUES:
+			profile=1 if x<720 else 2
+			run.profile=profile
+			tab=1
+			page=i/PAGE
+			selected=i
 			sync()
-		elif e.position.y>=202 and e.position.y<472:
-			var n=page*5+int((e.position.y-202)/54)
-			if n<site_rows.size():
-				selected=n
-				sync()
+		return
+	if y>=202 and y<202+PAGE*58:
+		var i=page*PAGE+floori((y-202)/58)
+		if i<site_rows.size():
+			selected=i
+			if x>=640 and x<1330: ground=int((x-640)/230)
+	elif y>=534 and y<590 and x>=55 and x<895:
+		ground=int((x-55)/280)
+	elif y>=747 and y<800 and x>=62 and x<1028:
+		idx=int((x-62)/21)
+	sync()
 
-func _get_tooltip(pos):
-	if site_rows.is_empty(): return ""
-	var hit=cell(pos)
-	if hit==null: return ""
-	var trial=site_rows[selected].stages[hit.y/2].trials[(hit.y%2)*16+hit.x]
-	return "%d°  ·  %s"%( [hit.x*2,trial.reason] )+("  ·  %.1f Н"%trial.hands if trial.has("hands") else "")
+static func number(value):
+	return "—" if value==null else ("%.1f"%value).replace(".",",")
+
+static func degrees(value):
+	return "нет" if value==null else number(value)+"°"
+
+static func place(row):
+	return "—" if row.place==null else str(row.place)
 
 func comparison_board():
 	for col in 2:
-		var x=36+col*695
-		var tint=GREEN if col==0 else AMBER
+		var x=44+col*684
 		var book=run.rankings[col+1]
-		txt(x+10,187,["Мужской профиль","Женский профиль"][col],26,tint)
-		for section in 2:
-			var list=book.sites if section==0 else book.poses
-			var top=[242,509][section]
-			for pair in [[9,"Локации" if section==0 else "Позы"],[227,"Азимут"],[303,"Таз"],[367,"Корпус"],[448,"Успехи"],[534,"Струя"],[605,"Баллы"]]:
-				txt(x+pair[0],top-16,pair[1],15,GREY)
-			for i in list.size():
-				var r=list[i]
-				var y=top+51*i
-				rect(x,y,671,47,"24403e" if i==0 else "20303d")
-				txt(x+10,y+31,Series.place(list,i),19,tint)
-				txt(x+41,y+30,Series.SITES[r.mode] if section==0 else Series.TECHNIQUES[r.mode],18)
-				txt(x+232,y+30,"%d°"%r.v[0],17)
-				txt(x+301,y+30,"%d см"%r.v[1],16)
-				txt(x+380,y+30,"%d°"%r.v[2],17)
-				txt(x+453,y+30,"%d/32"%r.successes,17)
-				txt(x+528,y+30,"%.1f%%"%r.jet if r.common else "—",16)
-				txt(x+608,y+30,"%.1f"%(r.quality/10.0) if r.common else "—",18,tint)
-	txt(45,762,"Нажмите на строку, чтобы открыть подробный рейтинг выбранного профиля и проверить позу на склоне.",19)
-	txt(45,802,"Сначала сравниваем худший грунт и сумму успехов. Баллы решают при равенстве. Струя — доля проб с попаданием на обувь.",17,GREY)
-	txt(45,834,"ANSUR II   ·   М 175,6 см / 85,5 кг   ·   Ж 162,8 см / 67,8 кг   ·   Условные лимиты рук %.0f / %.0f Н"%[run.limit(1),run.limit(2)],17,GREY)
-	txt(45,875,message,16,GREEN)
+		txt(x,191,["Мужской","Женский"][col]+"   ·   %d Н"%run.limit(col+1),23,GREEN)
+		for label in [[0,"Место"],[94,"Техника"],[428,"Азимут"],[535,"Худший уклон"]]:
+			txt(x+label[0],219,label[1],15,GREY)
+		for i in book.poses.size():
+			var row=book.poses[i]
+			var y=234+i*63
+			rect(x,y,662,59,"202e3a")
+			txt(x+14,y+36,place(row),21,GREEN)
+			txt(x+94,y+36,Series.title(row.cases[0]),18)
+			txt(x+428,y+36,"%d°"%row.yaw,18)
+			txt(x+554,y+36,degrees(row.reliable),19)
+	txt(44,800,"Нажмите строку, чтобы выбрать погоду и открыть позу в редакторе.",18,GREY)
 
 func _draw():
 	if run==null: return
 	rect(0,0,1440,900,"131c25")
-	txt(36,60,"Рейтинг локаций и поз",26)
+	txt(36,60,"Рейтинг по уклону",26)
 	txt(643,57,"База рук, Н",18,GREY)
 	if not run.done:
-		txt(202,332,"Пауза" if paused else ["База","М","Ж"][run.body]+"   /   "+Series.TECHNIQUES[run.current/5],32)
+		txt(202,332,"Пауза" if paused else "Подбор поз для трёх погод",32)
 		rect(202,373,1036,14,"334353")
 		rect(202,373,1036*float(run.checks)/run.total,14,GREEN)
-		txt(202,435,"%d из %d расчётов    ·    Разворот %d°    ·    Сухой и мокрый грунт"%[run.checks,run.total,run.current%5*45],21)
-		txt(202,484,"Подбор на 5 уклонах. Независимая проверка на 16 других уклонах без изменения позы.",18,GREY)
+		txt(202,435,"%d из %d сочетаний    ·    3 тела    ·    8 техник    ·    5 разворотов"%[run.checks,run.total],21)
+		txt(202,484,"Отбор на %d пробах. Независимая проверка на %d. Расчёт занимает несколько минут."%[Params.SELECTION_COUNT,Params.FINAL_COUNT],18,GREY)
 		return
 	if run.errors:
 		txt(55,320,"Серия не засчитана. Ошибок расчёта: %d"%run.errors,24,RED)
 		return
-	txt(777,126,"%d Н   ·   %d расчётов   ·   0–30°"%[run.limit(profile),run.checks+run.extra_checks],17,GREY)
+	txt(777,126,"%d Н   ·   голеностоп %d°   ·   модель %s"%[run.limit(profile),run.ankle_limit,Series.VERSION],16,GREY)
 	if tab==3:
 		comparison_board()
-		return
-	if tab==2: txt(1161,126,"%d / 4"%(page+1))
-	for pair in [[50,"Место"],[122,"Локация и поза"],[421,"Азимут"],[504,"Сухо"],[580,"Мокро"],[658,"Руки, Н"],[743,"Δ, °"],[820,"Вид"],[902,"Скрыто"],[993,"Груз"],[1077,"Скат"],[1165,"Струя"],[1287,"Баллы"]]:
+	else:
+		draw_rows()
+	if message!="": txt(48,877,message,16,AMBER)
+
+func draw_rows():
+	if next.visible: txt(1161,126,"%d / %d"%[page+1,ceili(float(site_rows.size())/PAGE)])
+	for pair in [[50,"Место"],[130,"Локация и техника"],[414,"Азимут"],[515,"Худший"]]:
 		txt(pair[0],185,pair[1],16,GREY)
-	for n in range(page*5,mini(site_rows.size(),page*5+5)):
+	for g in 3:
+		txt(654+230*g,185,run.grounds[g].name+"   ·   место / уклон",16,GREEN if g==ground else GREY)
+	for n in range(page*PAGE,mini(site_rows.size(),(page+1)*PAGE)):
 		var row=site_rows[n]
-		var y=202+(n-page*5)*54
-		rect(36,y,1366,51,"234641" if n==selected else "202e3a")
-		if n==selected: rect(36,y,4,51,GREEN)
-		txt(64,y+34,Series.place(site_rows,n),22,GREEN)
-		txt(122,y+33,Series.SITES[row.mode]+"  /  "+Series.TECHNIQUES[row.mode],17)
-		txt(432,y+33,"%d°"%row.v[0],18)
-		for w in 2:
-			var count=row.stages[2].counts[w]
-			var x=502+w*76
-			txt(x,y+27,"%d/16"%count,16)
-			rect(x,y+36,54,4,"11202a")
-			rect(x,y+36,54*count/16.0,4,GREEN if w==0 else "76bff0")
-		txt(814,y+32,"%.1f%%"%row.view if row.common else "—",16,GREEN)
-		txt(901,y+32,"%.1f%%"%row.privacy if row.common else "—",16,AMBER)
-		for i in 3:
-			var value=[row.risks[0],row.risks[1],row.jet][i]
-			txt(990+86*i,y+32,"%.1f%%"%value if row.common and (i!=2 or profile!=3) else "—",16,RED if value>0 else GREY)
-		txt(1290,y+33,"%.1f"%(row.quality/10.0) if row.common else "—",21)
-		txt(660,y+32,"%.1f"%(row.effort/10.0) if row.common else "—",17)
-		txt(740,y+32,"%.1f°"%(row.gap/10.0) if row.common else "—",17,AMBER)
-	if tab==0:
-		txt(49,407,"Для каждой локации показан лучший вариант. Оба упора на валун сравниваются во вкладке «Позы».",17,GREY)
-	if tab!=2:
-		txt(49,461,"Груз и струя — доля попаданий на обувь. Скат — путь от 25 см. Кнопка «Профиль» меняет сценарий рейтинга.",16,GREY)
+		var y=202+(n-page*PAGE)*58
+		rect(36,y,1366,55,"234641" if n==selected else "202e3a")
+		if n==selected: rect(36,y,4,55,GREEN)
+		txt(64,y+35,place(row),22,GREEN)
+		txt(130,y+34,Series.title(row.cases[0]),17)
+		txt(421,y+34,"%d°"%row.yaw,18)
+		txt(516,y+34,degrees(row.reliable),18,AMBER)
+		for g in 3:
+			var item=row.weather[g]
+			txt(666+230*g,y+34,place(item)+"     /     "+degrees(item.reliable),18,GREEN if g==ground else WHITE)
 	var row=site_rows[selected]
-	var test=row.stages[stage]
-	rect(36,488,1366,366,"1c2a36")
-	txt(56,527,Series.TECHNIQUES[row.mode]+"   ·   %d°"%row.v[0],23,GREEN)
-	txt(445,525,"Высота %d см    ·    наклон %d°    ·    смещение %+d см"%[test.v[1],test.v[2],test.v[3]],17)
-	txt(56,565,"Этап",16,GREY)
-	txt(302,565,"Уклон, °     /     выберите ячейку, чтобы открыть опыт на склоне",16,GREY)
-	for i in 16: txt(313+i*46,593,i*2,15,GREY)
-	for j in 6:
-		var y=602+j*34
-		var st=j/2
-		var w=j%2
-		txt(55,y+21,["База без рук","Без рук","С опорой" if row.mode else "Итог"][st],16)
-		txt(197,y+21,"Мокро" if w else "Сухо",15,"76bff0" if w else GREY)
-		for i in 16:
-			var r=row.stages[st].trials[w*16+i]
-			var col={"ok":"3eb99c","invalid":"596876","limit":"efae4f"}.get(r.state,"cf5e58")
-			rect(302+i*46,y,42,27,col)
-			if r.state!="ok": txt(318+i*46,y+19,{"invalid":"–","limit":"!"}.get(r.state,"×"),17)
-			if (idx==i and j==stage*2+ground) or hover==Vector2i(i,j):
-				draw_rect(Rect2(303+i*46,y+1,40,25),Color.WHITE,false,2.0)
-	var trial=test.trials[ground*16+idx]
-	if trial.has("cargo"):
-		txt(985,525,"Из 9    груз %d    скат %d    струя М %d / Ж %d"%[trial.cargo,trial.roll,trial.male,trial.female],16,AMBER)
-	txt(1096,563,"%d°   ·   %s"%[idx*2,"Мокро" if ground else "Сухо"],20)
-	txt(1096,596,trial.reason,17,GREEN if trial.state=="ok" else RED)
-	txt(1096,627,"Руки    %.1f Н"%trial.hands if trial.has("hands") else "Руки    —")
-	txt(1096,657,"Колено    %.1f Н·м"%trial.knee if trial.has("knee") else "Колено    —")
-	var before=Series.first_failure(row.stages[1],ground)
-	var after=Series.first_failure(row.stages[2],ground)
-	txt(1096,691,"Первый отказ без / с опорой" if row.mode else "Первый отказ без опоры",15,GREY)
-	var comparison=("%d°"%before if before>=0 else ">30°")
-	if row.mode:
-		comparison+="   /   "+("%d°"%after if after>=0 else ">30°")
-		if before>=0 and after>=0: comparison+="    (%+d°)"%(after-before)
-	txt(1096,719,comparison,18)
-	txt(55,835,"■ Успех",15,GREEN)
-	txt(172,835,"× Нет равновесия",15,RED)
-	txt(372,835,"! Лимит рук",15,AMBER)
-	txt(521,835,"– Поза недоступна",15,GREY)
-	txt(36,883,message if message!="" else "При равных успехах    •    руки 28    •    поза 20    •    вид и приватность по 16    •    груз 10    •    скат 5    •    струя 5    •    L на склоне — траектории",16,GREY)
+	var c=row.cases[ground]
+	var item=row.weather[ground]
+	txt(50,518,"Общее место определяет худшая погода. В пределах %s° от лидера группы сравниваем баллы на общих уклонах."%str(Params.SLOPE_TIE_DEG).replace(".",","),16,GREY)
+	for g in 3:
+		rect(55+280*g,534,272,52,"285249" if g==ground else "20303b")
+		txt(74+280*g,567,Params.weather_label(run.grounds[g]),18,GREEN if g==ground else WHITE)
+	txt(932,567,"Зацеп %d Н    ·    трение ладоней %s"%[c.hook,str(run.grounds[ground].palm).replace(".",",")],17,GREY)
+	txt(56,626,"%s     ·     разворот %d°     ·     высота %d см     ·     наклон %d°     ·     сдвиг %+d см"%[Series.title(c),c.v[0],c.v[1],c.v[2],c.v[3]],20)
+	txt(56,666,"Надёжно до %s     ·     предел %s     ·     первый отказ — %s"%[degrees(c.reliable),degrees(c.nominal.boundary),Series.REASONS[c.nominal.cause]],20,GREEN)
+	txt(56,704,"Балл в группе ничьей     ·     общий %s     ·     по погоде %s     ·     прочерк — нет сравнения"%[number(row.score),number(item.score)],16,GREY)
+	txt(56,738,"Уклон для редактора   %d°"%idx,17)
+	for angle in Params.MAX_SLOPE_DEG+1:
+		var x=62+angle*21
+		var ok=c.reliable!=null and angle<=c.reliable
+		rect(x,754,18,23,AMBER if angle==idx else ("39776e" if ok else "354450"))
+		if angle%5==0: txt(x,798,angle,14,GREY)
+	txt(56,833,"Выберите строку, погоду и уклон. Зелёная полоса показывает надёжный диапазон от 0°.",16,GREY)

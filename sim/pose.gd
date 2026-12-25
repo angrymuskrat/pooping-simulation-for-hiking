@@ -1,4 +1,5 @@
 extends RefCounted
+const Params=preload("res://parameters.gd")
 
 # Metres, +X forward, +Y up, Z across the stance.
 const UP = Vector3.UP
@@ -15,17 +16,15 @@ var limbs := []
 var com := Vector3.ZERO
 var foot_point: Vector3
 var issue := ""
+var support_mode:int
+var settings:Array
 var margin := INF
 # ANSUR II group means. External measurements scale the reference rig.
 const KG=[75.0,85.524,67.7582]
 const HEIGHT=[1760.0,1756.215,1628.473]
 const BREADTH=[345.733,345.733,353.837]
-const ARM=[1.0,1.0,0.52]
-const LEG=[1.0,1.0,0.66]
 var body=0
 var kg=75.0
-static func joint_cost(i,knee,hip_moment,elbow):
-	return 0.125*(knee+hip_moment)/(100*LEG[i])+0.05*elbow/(40*ARM[i])
 
 var mass := 0.0
 
@@ -43,6 +42,8 @@ func joint(a: Vector3, b: Vector3, pole: Vector3, upper: float, lower: float, er
 	return a + axis*along + pole.slide(axis).normalized()*sqrt(maxf(0,upper*upper-along*along))
 
 func _init(mode: int, slope: float, yaw: float, height: float, lean: float, shift:float=0.0,profile=0):
+	support_mode=mode
+	settings=[yaw,height,lean,shift]
 	body=profile
 	kg=KG[body]
 	var female=body==2
@@ -87,8 +88,10 @@ func _init(mode: int, slope: float, yaw: float, height: float, lean: float, shif
 	# Signed distance to the edges of the convex hull of two parallel soles.
 	var p = sole.inverse()*foot_point
 	margin = minf(minf(p.x+0.095,0.205-p.x),0.265-absf(p.z))
-	if mode>=2 and normal.dot(hands-UP*0.05)<0.05:
-		issue = "Край валуна ниже склона"
+	if mode>=2:
+		for leg in limbs:
+			if normal.dot(leg[6]-UP*0.05)<0.05:
+				issue = "Край валуна ниже склона"
 	if mode==1 and head.x+0.113>hands.x-0.045:
 		issue = "Голова пересекает ствол"
 	if normal.dot(hip)<0.125:
@@ -98,12 +101,45 @@ func _init(mode: int, slope: float, yaw: float, height: float, lean: float, shif
 	if mode==2 and head.x+0.113>hands.x-0.099 and head.y-0.142<hands.y-0.042:
 		issue = "Голова касается валуна"
 
+func ankle_angle(index:int) -> float:
+	var shin=limbs[index][1]-limbs[index][2]
+	return rad_to_deg(atan2(shin.dot(sole.x),shin.dot(normal)))
+
+func exclusion(limit:float=Params.ANKLE_DEFAULT_DEG) -> String:
+	return rejection(limit).get("reason","")
+
+func rejection(limit:float) -> Dictionary:
+	var reason=geometry_issue()
+	if reason!="": return {"state":"invalid","cause":"geometry","reason":reason}
+	reason=ankle_issue(limit)
+	if reason!="": return {"state":"invalid","cause":"ankle","reason":reason}
+	return {}
+
+func geometry_issue() -> String:
+	if issue!="": return issue
+	for side in 2:
+		var knee=knee_angle(side)
+		if knee<Params.KNEE_MIN_DEG or knee>Params.KNEE_MAX_DEG:
+			return "Колено вне %d–%d°"%[Params.KNEE_MIN_DEG,Params.KNEE_MAX_DEG]
+		var leg=limbs[side]
+		if support_mode==2 and leg[1].x+0.075>hands.x-0.099: return "Колено пересекает валун"
+		if support_mode==1 and Vector2(leg[1].x-hands.x-0.046,leg[1].z).length()<0.168: return "Колено пересекает ствол"
+		if support_mode==3 and leg[5].y<hands.y: return "Локоть ниже опоры"
+	return ""
+
+func ankle_issue(limit:float) -> String:
+	var sides=[]
+	for side in 2:
+		var angle=ankle_angle(side)
+		if not is_finite(angle) or not is_finite(limit): return "Не определён угол голеностопа"
+		# Allow roundoff from projecting single-precision joint positions.
+		if angle>limit+0.00001: sides.append("Л" if side==0 else "П")
+	if sides.is_empty(): return ""
+	return "Голеностоп %s > %d°"%[" и ".join(sides),limit]
+
 func knee_angle(index: int) -> float:
 	var l = limbs[index]
 	return rad_to_deg((l[1]-l[0]).angle_to(l[2]-l[1]))
-
-# External side-view angle, distinct from both pelvic tilt and the internal angle.
-const SQUAT_REFERENCE=22.5
 
 func trunk_thigh(index:int)->float:
 	var thigh=limbs[index][1]-limbs[index][0]
@@ -111,4 +147,4 @@ func trunk_thigh(index:int)->float:
 	return absf(rad_to_deg(Vector2(spine.x,spine.y).angle_to(Vector2(thigh.x,thigh.y))))
 
 func squat_gap()->float:
-	return (absf(trunk_thigh(0)-SQUAT_REFERENCE)+absf(trunk_thigh(1)-SQUAT_REFERENCE))*0.5
+	return (absf(trunk_thigh(0)-Params.SQUAT_REFERENCE_DEG)+absf(trunk_thigh(1)-Params.SQUAT_REFERENCE_DEG))*0.5

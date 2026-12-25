@@ -1,9 +1,10 @@
 extends Control
+const Params=preload("res://parameters.gd")
 
 const MINT="65edc7"
 const GOLD="ffca68"
 const DIM="bdd0dd"
-const REFERENCES=[["Сидя",90,100],["С наклоном",60,99],["Присед",22.5,126]]
+const REFERENCES=[["Сидя",90,100],["С наклоном",60,99],["Присед",Params.SQUAT_REFERENCE_DEG,126]]
 var host
 
 func setup(lab):
@@ -51,7 +52,7 @@ func _draw():
 		label_at(20,70,"Высота таза %.0f см   ·   сдвиг %+.0f см"%[p.hip.y*100,host.sliders[4].value],17,MINT)
 		profile(p)
 		label_at(20,318,"Корпус и бедро   Л %.1f°   П %.1f°"%[p.trunk_thigh(0),p.trunk_thigh(1)],18)
-		label_at(20,350,"Отклонение от 22,5°     %.1f°"%p.squat_gap(),19,MINT)
+		label_at(20,350,"Отклонение от %s°     %.1f°"%[str(Params.SQUAT_REFERENCE_DEG).replace(".",","),p.squat_gap()],19,MINT)
 	else:
 		label_at(20,172,"Поза недоступна",22,GOLD)
 		label_at(20,205,"Углы не рассчитаны",18,DIM)

@@ -1,10 +1,12 @@
 extends ColorRect
+const Params=preload("res://parameters.gd")
 
 const Optimizer=preload("res://optimizer.gd")
 const GREEN="63edc7"
 const GREY="a7bdcb"
 var lab
 var opt
+var retired=[]
 var title
 var status
 var rows=[]
@@ -31,8 +33,8 @@ func setup(parent_lab):
 	lock_angle.toggled.connect(func(_value): start())
 	lab.button(page,Vector2(1045,28),222,"Закрыть    Esc",close)
 	lab.panel(page,Vector2(34,117),Vector2(1240,1),"45525e")
-	var headers=["Условия","Проверки","Колено","Тазобедр.","Локоть","Руки","Индекс до → после"]
-	var xs=[35,251,377,502,643,765,878]
+	var headers=["Условия","Надёжно до → после","Балл до → после","Колено","Таз","Локоть","Руки"]
+	var xs=[35,240,475,683,793,893,993]
 	for i in headers.size():
 		lab.label(page,Vector2(xs[i],137),headers[i],16,GREY)
 	for i in 4:
@@ -45,8 +47,8 @@ func setup(parent_lab):
 		var apply=lab.button(line,Vector2(1082,18),164,"Применить",choose.bind(i))
 		rows.append({"line":line,"cells":cells,"note":note,"apply":apply})
 	status=lab.label(page,Vector2(34,529),"",18,GREEN)
-	lab.label(page,Vector2(34,577),"Меньший индекс лучше. В расчёте учитываются 7 проверок устойчивости, моменты суставов (Н·м) и усилие рук (Н).",16,GREY)
-	lab.label(page,Vector2(34,608),"Проверки меняют высоту и смещение таза на ±2 см, наклон корпуса на ±3° и уклон на +2°. Для каждой пары суставов показан максимум.",16,GREY)
+	lab.label(page,Vector2(34,577),"Сначала сравниваем надёжный уклон. В пределах %s° от лидера решает балл на выбранном склоне."%str(Params.SLOPE_TIE_DEG).replace(".",","),16,GREY)
+	lab.label(page,Vector2(34,608),"Отбор — %d проб, итог — %d. «Нет» — нет диапазона от 0°. Прочерк — поза недоступна. Моменты в Н·м, сила в Н."%[Params.SELECTION_COUNT,Params.FINAL_COUNT],16,GREY)
 	lab.label(page,Vector2(34,646),"Для текущей позы сравнение с ручными настройками, для остальных — со стандартными.",16,GREY)
 	restore=lab.button(page,Vector2(1016,641),248,"Вернуть исходную позу",undo)
 	hide()
@@ -63,25 +65,43 @@ func open():
 		display()
 
 func start():
+	if running:
+		opt.cancel()
+		retired.append(opt)
 	running=true
-	opt=Optimizer.new(saved[1],0.3 if saved[6] else 0.7,saved[7],saved[8],lock_angle.button_pressed,source,saved.slice(2,6),saved[9])
-	title.text="Уклон %d°    ·    %s    ·    предел %d Н    ·    %s    ·    старт %d°"%[saved[1],"мокро" if saved[6] else "сухо",opt.cap,"руки включены" if saved[8] else "руки отключены",saved[2]]
+	opt=Optimizer.new(saved[1],saved[6],saved[7],saved[8],lock_angle.button_pressed,source,saved.slice(2,6),saved[9],lab.hook_force(),saved[11],saved[12])
+	title.text="Уклон %d°    ·    %s    ·    предел %d Н    ·    %s    ·    старт %d°    ·    зацеп %d%%    ·    голеностоп %d°"%[saved[1],Params.weather_label(saved[6]),opt.cap,"руки включены" if saved[8] else "руки отключены",saved[2],saved[10],saved[11]]
 	display()
 
+func _exit_tree():
+	if opt!=null:
+		opt.cancel()
+		opt.finish_worker()
+	for previous in retired: previous.finish_worker()
+
 func _process(_delta):
+	for i in range(retired.size()-1,-1,-1):
+		if not retired[i].worker.is_alive():
+			retired[i].finish_worker()
+			retired.remove_at(i)
 	if not visible or not running: return
 	var old=opt.mode
 	running=not opt.tick()
 	if old!=opt.mode: display()
-	if running: status.text="Поиск   ·   %s   ·   проверено %d поз"%[lab.MODES[opt.mode],opt.checked]
+	if running:
+		var progress=opt.progress()
+		status.text="%s   ·   %s   ·   проверено %d поз"%[lab.MODES[opt.mode],progress[0],progress[1]]
 
 func score_text(entry):
-	return "—" if entry.cost==INF else "%.1f"%(entry.cost*100)
+	return "—" if entry.score==null else ("%.1f"%entry.score).replace(".",",")
+
+func angle_text(entry):
+	if entry.score==null: return "—"
+	return "нет" if entry.reliable==null else ("%.1f°"%entry.reliable).replace(".",",")
 
 func display():
 	restore.disabled=chosen<0
-	var lead=-1
-	var lowest=INF
+	var completed=[]
 	for i in 4:
 		var row=rows[i]
 		var cells=row.cells
@@ -90,31 +110,33 @@ func display():
 		row.line.color=Color("224944" if i==chosen else "202f3b")
 		for c in cells: c.text="—"
 		cells[0].text=lab.MODES[i]
-		row.apply.disabled=pending or r.cost==INF
+		row.apply.disabled=pending or r.error or r.score==null
 		if pending:
 			row.note.text="В очереди"
 			continue
-		if r.cost==INF:
+		if r.error:
+			row.note.text="Ошибка расчёта. Сравнение недоступно"
+			continue
+		if r.score==null:
 			row.note.text="В проверенной сетке подходящей позы нет"
 			continue
-		if r.cost<lowest:
-			lead=i
-			lowest=r.cost
-		cells[1].text="%d / 7"%r.passed
-		cells[2].text="%.1f"%r.knee
-		cells[3].text="%.1f"%r.hip
-		cells[4].text="%.1f"%r.elbow
-		cells[5].text="%.1f"%r.hands
-		cells[6].text=score_text(opt.baseline[i])+"  →  "+score_text(r)
-		cells[6].modulate=Color(GREEN)
+		completed.append(r)
+		cells[1].text=angle_text(opt.baseline[i])+"  →  "+angle_text(r)
+		cells[1].modulate=Color(GREEN)
+		cells[2].text=score_text(opt.baseline[i])+"  →  "+score_text(r)
+		for j in 4:
+			cells[j+3].text=("%.1f"%[r.knee,r.hip,r.elbow,r.hands][j]).replace(".",",")
 		row.note.text="Разворот %d°     ·     высота %d см     ·     наклон %d°     ·     смещение таза %+d см"%r.v
 	if not running:
-		var outcome="Нет допустимых поз" if lead<0 else "Лучший результат   ·   "+lab.MODES[lead]
+		var lead=Optimizer.winner(completed)
+		var outcome="Сравнение неполное" if opt.numeric_errors else "Нет допустимых поз"
+		if lead!=null:
+			outcome="Нет надёжного диапазона от 0°" if lead.reliable==null else "Лучший результат   ·   "+lab.MODES[opt.best.find(lead)]
 		status.text=outcome+"     /     проверено %d поз"%opt.checked
 		if opt.numeric_errors: status.text+="     /     численных ошибок %d"%opt.numeric_errors
 
 func choose(i):
-	if i>=opt.mode or opt.best[i].cost==INF: return
+	if i>=opt.mode or opt.best[i].error or opt.best[i].score==null: return
 	chosen=i
 	lab.apply_pose(i,opt.best[i].v,saved[8])
 	settings=lab.parameters()

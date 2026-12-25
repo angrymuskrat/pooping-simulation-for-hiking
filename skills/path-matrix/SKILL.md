@@ -96,8 +96,7 @@ rather than trusting the position. When you find a path that is not here, add it
   ranking's replay pushes a stored pose back into the editor through `apply`.
 
 **Where a model number is restated by hand**
-- `README.md` (worked examples and the speaker's cheat sheet), `presentation/Speech.md`,
-  `presentation/Speech.html`, `presentation/Birch-Speech.pptx`, the `CUES` texts and the scene
+- `README.md`, `docs/`, the `CUES` texts and the scene
   parameters in `sim/presentation.gd`.
 - `PLAN.md` and `TECH.md` describe intent; a line there that states current behaviour is a claim too.
 

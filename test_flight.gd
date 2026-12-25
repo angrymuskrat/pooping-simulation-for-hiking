@@ -1,4 +1,5 @@
 extends SceneTree
+const Params=preload("res://parameters.gd")
 var errors=0
 const Flight=preload("res://flight.gd")
 
@@ -16,7 +17,7 @@ func run():
 	await process_frame
 	lab.pick(0,0)
 	lab.apply_pose(0,[0,60,46,8],false)
-	var f=Flight.new(lab.pose,0,false)
+	var f=Flight.new(lab.pose,0,Params.DRY)
 	var straight=f.loads()[4]
 	check(absf(straight.air-sqrt(2*(0.6-0.13-Flight.R)/Flight.G))<0.0001,"flat flight")
 	check(straight.distance==0,"flat rest")
@@ -33,13 +34,13 @@ func run():
 		check(Flight.count_hits(panel.stream)==[2,4][i],"profile")
 		for t in panel.cargo+panel.stream:
 			check(Flight.at(t,10).is_equal_approx(t.path[-1]),"end")
-	var wet=Flight.new(lab.pose,0,true)
-	var dry=Flight.new(lab.pose,0,false)
+	var wet=Flight.new(lab.pose,0,Params.WET)
+	var dry=Flight.new(lab.pose,0,Params.DRY)
 	check(wet.loads()[4].distance>dry.loads()[4].distance,"resistance")
 	panel.choose(2)
 	check(panel.stream.is_empty(),"off")
-	lab.toggle_sight()
-	check(not panel.visible and lab.sight.visible,"switch")
+	lab.toggle_pelvis()
+	check(not panel.visible and lab.pelvis.visible,"switch")
 	lab.toggle_flight()
 	panel.choose(0)
 	if "--preview" in OS.get_cmdline_user_args():

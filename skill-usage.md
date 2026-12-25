@@ -8,7 +8,7 @@ needed for the current task. Announce the selected skill and its purpose.
 ## Sources and precedence
 
 - `skills/<name>/SKILL.md` contains executable agent workflows.
-- `README.md`, `PLAN.md`, `TECH.md` and `presentation/` are project documents,
+- `README.md`, `PLAN.md`, `TECH.md` and `docs/` are project documents,
   not invoked skills.
 - Platform skills such as Superpowers supplement repository skills when
   available. Do not assume they are installed.

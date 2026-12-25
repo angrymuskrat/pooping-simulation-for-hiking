@@ -1,12 +1,17 @@
 extends RefCounted
+const Evaluation=preload("res://evaluation.gd")
+const Params=preload("res://parameters.gd")
 
+const Score=preload("res://score.gd")
+const Assessment=preload("res://assessment.gd")
 const Pose = preload("res://pose.gd")
-const Balance = preload("res://balance.gd")
 # Pose vector: heading (degrees), height (cm), lean (degrees), shift (cm).
 const STEPS = [[15,4,6,3],[5,2,3,2],[1,1,1,1]]
-const OFFSETS = [[0,-2,0,0],[0,2,0,0],[0,0,-3,0],[0,0,3,0],[0,0,0,-2],[0,0,0,2],[2,0,0,0]]
+const SHORTLIST=3
+const MARGIN_DEG=1.0
 var slope:float
 var mu:float
+var weather
 var cap:float
 var enabled:bool
 var fixed:bool
@@ -14,35 +19,54 @@ var best = []
 var baseline = []
 var checked = 0
 var mode = 0
-var queue = []
-var seen = {}
-var stage = 0
-var anchor=[]
+var worker=Thread.new()
+var selection=Assessment.new(Assessment.SELECTION)
+var final=Assessment.new()
+var model
+var mutex=Mutex.new()
+var cancelled=false
+var phase=""
 var numeric_errors = 0
 
+var palm_mu:float
+var hook_n:float
+var ankle_limit:float
 var body=0
-func _init(angle,friction,limit,hands,lock_heading,current,start,profile=0):
+var scenario=0
+func _init(angle,ground,limit,hands,lock_heading,current,start,profile=0,hook=0.0,ankle=Params.ANKLE_DEFAULT_DEG,no_stream=false):
+	scenario=3 if no_stream else profile
+	ankle_limit=ankle
+	weather=ground
+	palm_mu=ground.palm
+	hook_n=hook
 	body=profile
 	slope=angle
-	mu=friction
-	cap=limit*Pose.ARM[body]
+	mu=ground.mu
+	cap=Params.hand_limit(limit,body)
 	enabled=hands
 	fixed=lock_heading
+	model=Evaluation.new(mu,enabled,cap,palm_mu,hook_n,ankle_limit)
 	for i in 4:
 		var v=[int(start[0]),Pose.PRESETS[i][0],Pose.PRESETS[i][1],0]
 		if current==i: v=start.map(func(x): return int(x))
-		var base=evaluate(i,v,INF)
+		var base=current_pose(i,v)
 		baseline.append(base)
 		best.append(base)
-	begin_mode()
 
-func begin_mode():
-	stage=0
-	anchor=[]
-	seen.clear()
-	queue.clear()
-	var original=baseline[mode].v
-	seen[str(original)]=true
+static func winner(group):
+	var highest=null
+	for entry in group:
+		if entry.score==null or entry.reliable==null: continue
+		if highest==null or entry.reliable>highest: highest=entry.reliable
+	var chosen=null
+	for entry in group:
+		if entry.score==null: continue
+		if highest!=null and (entry.reliable==null or roundi((highest-entry.reliable)*Evaluation.TICKS)>Params.SLOPE_TIE_DEG*Evaluation.TICKS): continue
+		if chosen==null or (highest!=null and entry.score>chosen.score): chosen=entry
+	return chosen
+
+func grid(original):
+	var queue=[]
 	var angles=[original[0]]
 	if not fixed:
 		for a in range(0,360,45):
@@ -55,11 +79,10 @@ func begin_mode():
 				for shift in [-10,0,10]:
 					queue.append([a,h,lean,shift])
 
-func refine():
-	var center=best[mode].v
-	anchor=center
-	var step=STEPS[stage]
-	stage+=1
+	return queue
+
+func neighbors(center,step):
+	var queue=[]
 	for axis in range(1 if fixed else 0,4):
 		for sign_value in [-1,1]:
 			var v=center.duplicate()
@@ -68,60 +91,134 @@ func refine():
 			if v[1]>=36 and v[1]<=68 and v[2]>=-5 and v[2]<=55 and abs(v[3])<=12:
 				queue.append(v)
 
-func tick(budget_usec=6500):
-	var end=Time.get_ticks_usec()+budget_usec
-	while mode<4 and Time.get_ticks_usec()<end:
-		if queue.is_empty():
-			# Repeat a step size until the centre stops moving.
-			if stage>0 and anchor!=best[mode].v: stage-=1
-			if stage<STEPS.size() and best[mode].cost<INF:
-				refine()
-			else:
-				mode+=1
-				if mode<4: begin_mode()
-			continue
-		var v=queue.pop_back()
-		var id=str(v)
-		if seen.has(id): continue
-		seen[id]=true
-		var candidate=evaluate(mode,v,best[mode].cost)
-		if candidate.cost<best[mode].cost:
-			best[mode]=candidate
+	return queue
+
+func pose_at(i,v):
+	return Pose.new(i,slope,v[0],v[1],v[2],v[3],body)
+
+func current_pose(i,v):
+	var p=pose_at(i,v)
+	var r=model.evaluate(p)
+	var entry={"v":v,"score":null,"reliable":null,"nominal":null,"error":r.state=="error"}
+	if r.holds:
+		entry.merge(Score.sample(p,r,weather))
+		entry.score=Score.points(entry,scenario,cap)
+	return entry
+
+func evaluate(i,v):
+	var entry=current_pose(i,v)
+	if entry.score!=null:
+		var result=model.continuous_range(pose_at(i,v))
+		entry.nominal=result.boundary
+		entry.error=result.cause=="error"
+	return entry
+
+func progress():
+	mutex.lock()
+	var result=[phase,checked,cancelled]
+	mutex.unlock()
+	return result
+
+func update_progress(label,count=0):
+	mutex.lock()
+	phase=label
+	checked+=count
+	mutex.unlock()
+
+func cancel():
+	mutex.lock()
+	cancelled=true
+	mutex.unlock()
+	selection.cancel()
+	final.cancel()
+
+func finish_worker():
+	if worker.is_started(): worker.wait_to_finish()
+
+func tick():
+	if mode==4: return true
+	if worker.is_started():
+		if worker.is_alive(): return false
+		var result=worker.wait_to_finish()
+		baseline[mode]=result.base
+		best[mode]=result.chosen
+		numeric_errors+=result.errors
+		mode+=1
+	if mode<4 and worker.start(search_mode.bind(mode,baseline[mode].v))!=OK:
+		numeric_errors+=1
+		best[mode].error=true
+		mode+=1
 	return mode==4
 
-static func exclusion(p,i):
-	if p.issue!="": return p.issue
-	# Keep the search in a squat and reject obvious body/prop intersections.
-	for side in 2:
-		var knee=p.knee_angle(side)
-		if knee<70 or knee>155: return "Сгибание вне 70–155°"
-		var leg=p.limbs[side]
-		if i==2 and leg[1].x+0.075>p.hands.x-0.099: return "Колено пересекает валун"
-		if i==1 and Vector2(leg[1].x-p.hands.x-0.046,leg[1].z).length()<0.168: return "Колено пересекает ствол"
-		if i==3 and leg[5].y<p.hands.y: return "Локоть ниже опоры"
-	return ""
+func assess(entry,i,batch):
+	var r=batch.assess(pose_at(i,entry.v),model)
+	entry.error=r.cause=="error"
+	entry.reliable=r.last_ok
+	entry.samples=batch.offsets.size()
+	return not entry.error
 
-func trial(i,v,offset):
-	var p=Pose.new(i,slope+offset[0],v[0],v[1]+offset[1],v[2]+offset[2],v[3]+offset[3],body)
-	if exclusion(p,i)!="": return {}
-	var r=Balance.solve(p,i,mu,enabled)
-	if r.state=="error": numeric_errors+=1
-	if r.state!="ok" or r.effort>cap: return {}
-	return r
+static func higher_limit(a,b):
+	if a.nominal==b.nominal: return a.score>b.score
+	if b.nominal==null: return true
+	return a.nominal!=null and a.nominal>b.nominal
 
-func evaluate(i,v,bound):
-	checked+=1
-	var entry={"v":v,"cost":INF}
-	var r=trial(i,v,[0,0,0,0])
-	if r.is_empty(): return entry
-	var knee=maxf(r.knees[0],r.knees[1])
-	var elbow=maxf(r.elbows[0],r.elbows[1])
-	var hip=maxf(r.hips[0],r.hips[1])
-	var cost=Pose.joint_cost(body,knee,hip,elbow)+0.20*r.effort/cap
-	var passed=0
-	for offset in OFFSETS:
-		# Remaining penalties cannot improve this candidate.
-		if cost>=bound: return entry
-		if trial(i,v,offset).is_empty(): cost+=0.50/OFFSETS.size()
-		else: passed+=1
-	return {"v":v,"cost":cost,"knee":knee,"elbow":elbow,"hip":hip,"hands":r.effort,"passed":passed}
+func shortlist(i,queue,seen,amount,result):
+	var vectors=[]
+	for v in queue:
+		if seen.has(v): continue
+		seen[v]=true
+		vectors.append(v)
+	if vectors.is_empty(): return []
+	var entries=[]
+	entries.resize(vectors.size())
+	var work=func(j):
+		if not progress()[2]: entries[j]=evaluate(i,vectors[j])
+	var id=WorkerThreadPool.add_group_task(work,vectors.size(),Assessment.WORKERS)
+	WorkerThreadPool.wait_for_group_task_completion(id)
+	if progress()[2]: return []
+	update_progress("Отбор",vectors.size())
+	var eligible=[]
+	for entry in entries:
+		if entry.error: result.errors+=1
+		elif entry.score!=null: eligible.append(entry)
+	if eligible.is_empty(): return []
+	eligible.sort_custom(higher_limit)
+	var highest=eligible[0].nominal
+	if highest!=null:
+		eligible=eligible.filter(func(r): return r.nominal!=null and highest-r.nominal<=MARGIN_DEG)
+	return eligible.slice(0,amount)
+
+func search_mode(i,original):
+	var base=evaluate(i,original)
+	var result={"base":base,"chosen":base,"errors":0}
+	if base.error:
+		result.errors+=1
+		return result
+	var seen={}
+	seen[original]=true
+	var pool=[]
+	var queue=grid(original)
+	for stage in STEPS.size()+1:
+		update_progress("Сетка" if stage==0 else "Уточнение",1 if stage==0 else 0)
+		var candidates=shortlist(i,queue,seen,SHORTLIST if stage==0 else 1,result)
+		if stage==0 and base.score!=null: candidates.push_front(base.duplicate())
+		for entry in candidates:
+			if progress()[2]: return result
+			if assess(entry,i,selection):
+				pool.append(entry)
+			else:
+				result.errors+=1
+		var center=winner(pool)
+		if center==null or stage==STEPS.size(): break
+		queue=neighbors(center.v,STEPS[stage])
+	if progress()[2]: return result
+	update_progress("Проверка")
+	if base.score!=null and not assess(base,i,final):
+		result.errors+=1
+		return result
+	var finalist=winner(pool)
+	if finalist!=null and finalist.v!=original and not progress()[2]:
+		if assess(finalist,i,final): result.chosen=winner([base,finalist])
+		else: result.errors+=1
+	if result.chosen.score==null and result.errors: result.chosen.error=true
+	return result

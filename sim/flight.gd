@@ -13,13 +13,13 @@ var normal:Vector3
 var boots=[]
 var prop
 var hip:Vector3
-var wet:bool
+var resistance:float
 
-func _init(p,mode,moist):
+func _init(p,mode,weather):
 	inverse=p.sole.inverse()
 	normal=p.normal
 	hip=p.hip
-	wet=moist
+	resistance=weather.rolling
 	for leg in p.limbs:
 		var foot=inverse*leg[3]
 		boots.append(AABB(foot+Vector3(-0.095,0,-0.062),Vector3(0.30,0.12,0.124)))
@@ -72,7 +72,6 @@ func trace(start:Vector3,velocity:Vector3,solid:bool):
 	if solid and not hit:
 		# Perfectly dissipative landing, then a solid sphere on the local tangent plane.
 		var along=Vector3.DOWN.slide(normal)
-		var resistance=0.12 if wet else 0.28
 		var acc=(5.0/7)*G*maxf(0,along.length()-resistance*normal.y)
 		if acc>0.0001:
 			var land=path[-1]

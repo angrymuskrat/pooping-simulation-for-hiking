@@ -8,6 +8,7 @@ uniform vec2 rise;
 uniform vec2 heel;
 uniform vec2 support;
 uniform float support_size;
+uniform float hook;
 varying vec3 site;
 varying vec3 face;
 
@@ -49,6 +50,14 @@ void fragment(){
 		vec3 q=site*0.98+vec3(0.52,0.12,0.50);
 		c*=tile(q.zy,vec2(0.0))*weights.x+tile(q.xz,vec2(0.0))*weights.y+tile(q.xy,vec2(0.0))*weights.z;
 		c*=mix(0.63,1.12,smoothstep(-0.08,0.28,site.y));
+		if(kind==5){
+			vec2 uv=vec2(site.x+site.z,site.y+site.z*0.52);
+			float grain=tile(uv*5.,vec2(0.)).r;
+			float grooves=sin(uv.y*76.+sin(uv.x*21.)+grain*3.);
+			float pits=smoothstep(0.42,0.95,grooves)*smoothstep(0.5,1.,hook);
+			c=mix(vec3(0.49,0.47,0.45),c,0.45+hook*0.55);
+			c*=1.+hook*(grain-0.5)-pits*0.65;
+		}
 	} else if(kind==2){
 		c=tile(UV*vec2(1.,12.5),vec2(0.5,0.0))*mix(0.45,0.99,smoothstep(0.,0.8,site.y));
 	}
@@ -58,6 +67,6 @@ void fragment(){
 		NORMAL=normalize(NORMAL-0.65*(dFdx(bump)*normalize(dFdx(VERTEX))+dFdy(bump)*normalize(dFdy(VERTEX))));
 	}
 	ALBEDO=mix(c,vec3(0.29,0.42,0.54),smoothstep(4.,23.,r)*0.57);
-	ROUGHNESS=0.93;
+	ROUGHNESS=kind==5 ? mix(0.32,0.98,hook) : 0.93;
 	SPECULAR=0.17;
 }

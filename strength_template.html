@@ -1,69 +1,111 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Берёза и сила рук • Полевые испытания</title>
+<title>Сила рук и надёжный уклон · Держись за берёзку</title>
 <style>
-*{box-sizing:border-box}body{background:#0b1923;color:#f0f7fa;margin:auto;max-width:1450px;padding:3vw;font:17px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}header,section,.row,.controls{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
-h1,h2,p{margin:0}h1{font-size:clamp(28px,3vw,46px);letter-spacing:-.03em}small,.muted,th,footer{color:#aac2cf}small{font-size:14px;letter-spacing:1.5px}h2{font-size:22px}
-header{margin-bottom:20px}button{background:#173241;color:inherit;font:inherit;border:1px solid #375667;border-radius:6px;padding:7px 14px;cursor:pointer}button.active,button:hover{border-color:#6be8ca;color:#6be8ca}
-.controls{margin:22px 0 15px}label{font-weight:bold;font-size:20px}input{flex:1;min-width:190px;accent-color:#68ebcb;cursor:ew-resize}
-section{align-items:stretch}article{background:#102430;border-top:3px solid var(--t);padding:16px;flex:1;min-width:min(100%,520px);overflow:auto}
-article h2,article strong{color:var(--t)}article strong{font-size:22px}table{border-collapse:collapse;width:100%;font-size:15px;text-align:right;white-space:nowrap;margin:12px 0}td,th{padding:9px 5px;border-bottom:1px solid #263f4c}th{font-weight:500;font-size:13px}td:nth-child(2),th:nth-child(2){text-align:left}tbody tr:first-child{background:#203c46;color:var(--t);font-weight:bold}svg{display:block;width:100%;min-width:380px;cursor:crosshair;touch-action:pan-y}svg text{font:13px "Segoe UI";fill:#b5cbd6}footer{margin-top:22px;font-size:15px}footer p{margin:7px 0}.legend{display:flex;gap:20px;font-size:15px;margin-top:12px;flex-wrap:wrap}.legend span:before{content:'● ';color:var(--color)}.lead{padding-top:8px;color:#c5d6e0}.detail{font-size:15px;min-height:48px}#presets{display:flex;gap:7px;flex-wrap:wrap}
+*{box-sizing:border-box}body{margin:0;background:#f2f4ee;color:#173530;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1120px,94%);margin:38px auto 80px}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.04em;line-height:1.13}
+h2{font-size:24px;letter-spacing:-.025em}section{background:white;border:1px solid #d6dfd8;border-radius:16px;padding:24px;margin-top:18px}
+p{max-width:84ch;color:#46605b}small,.tag{font-size:13px;font-weight:650;color:#386558}.tag{letter-spacing:.13em;text-transform:uppercase;margin-bottom:12px}
+.filters,.flex{display:flex;align-items:center;gap:20px;flex-wrap:wrap}select{font:inherit;color:inherit;background:white;border:1px solid #b2c7bf;border-radius:8px;padding:8px}
+.filters{margin-top:24px}label>select{margin-left:8px}a{color:#00634e;margin-left:auto}
+svg{display:block;width:100%;height:auto}svg text{font:15px system-ui;fill:#536762}.chart{flex:2;min-width:min(420px,100%)}.aside{flex:1;min-width:min(277px,100%)}
+input{width:100%;accent-color:#147758}strong{font-size:24px}#summary{padding:10px 0;font-weight:600}#legend div{display:flex;justify-content:space-between;border-top:1px solid #e3ebe5;padding:9px 0;gap:10px}i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:center;border-bottom:1px solid #e3ebe5;padding:9px}th{font-weight:600;background:#eff5f0}td:first-child,th:first-child{text-align:left;min-width:160px}td span{color:#48635e}td.changed{background:#ffefd3;color:#743f00;font-weight:700}
+@media(max-width:600px){section{padding:12px}.filters{gap:10px}a{margin:0}svg text{font-size:19px}}
 </style>
-<header><div><small>ПОЛЕВАЯ ЛАБОРАТОРИЯ　 /　 75 СЕРИЙ</small><h1>Как сила рук меняет выбор места</h1></div><button id="mode">Показать четыре позы</button></header>
-<p class="muted">Передвиньте ползунок или нажмите на график. В каждой точке симулятор заново подбирает позу для каждого профиля.</p>
-<div class="controls"><label for="base">База　<output id="value"></output></label><input id="base" type="range" min="10" max="750" step="10" value="350"><div id="presets"></div></div>
-<section><article style="--t:#69edcb"></article><article style="--t:#ffcb6b"></article></section>
-<div class="legend"></div>
-<footer>
-<p>По горизонтали показана базовая сила в ньютонах, по вертикали — число успешных проверок из 32. Линии соединяют испытанные точки. При совпадении результатов линии накладываются.</p>
-<p>В каждом столбце профиля лимит действует на обе руки вместе. Мужская модель получает 100% базы, женская 52%. Это условные настройки симулятора. Сила ног, пропорции тела, трение и положение опор внутри профиля фиксированы.</p>
-<p>Рейтинг учитывает сначала число успехов на худшем грунте, затем общее число успехов и только потом баллы. Для каждой позы проверяются 16 уклонов от 0° до 30° на сухом и мокром грунте. Азимут 0° означает лицом вверх по склону, 180° — вниз. Наклон корпуса отсчитывается от вертикали. Положительный сдвиг таза направлен вперёд.</p>
-</footer>
+<main>
+<header class="tag">Держись за берёзку · Статика · Модель 2.0</header>
+<h1>Сила рук и надёжный уклон</h1>
+<p>Пять локаций и 75 настроек силы. Для каждой погоды сохраняем позу, выбранную при базе 350 Н. Надёжным считаем непрерывный диапазон от 0°, в котором проходят хотя бы 360 из 400 проб на каждом проверенном уклоне.</p>
+<div class="filters">
+<label>Тело<select id="body"><option>База</option><option>М</option><option>Ж</option></select></label>
+<label>Условия<select id="weather"><option>Сухо</option><option>Мокро</option><option>Грязь</option><option selected>Худшая погода</option></select></label>
+<a href="strength.csv" download>Скачать таблицу CSV ↓</a>
+</div>
+<section>
+<div class="flex">
+<div class="chart"><small>Надёжный уклон, °</small><svg viewBox="0 0 700 348" id="graph" role="img" aria-label="Надёжный уклон в зависимости от базы рук"></svg>
+<small>База рук, Н · на обе руки</small></div>
+<div class="aside">
+<label for="cap">База рук &nbsp; <strong id="value"></strong></label>
+<input type="range" min="10" max="750" step="10" value="350" id="cap">
+<p id="actual"></p><div id="legend"></div>
+<div id="summary"></div>
+</div></div>
+<p id="counts"></p>
+<p>Ничья означает разницу до 0,5° включительно. Здесь сравниваем уклоны до применения второго балла. Прочерк означает отсутствие надёжного диапазона. Совпадающие линии могут перекрываться.</p>
+<small id="delta"></small>
+</section>
+<section>
+<h2>Когда меняется место</h2>
+<p>База 350 Н. Тело и условия выбраны сверху. В каждой строке меняется один параметр. В ячейках указаны место и уклон. Цветом отмечено изменение места относительно исходных условий.</p>
+<div class="scroll"><table id="places"></table></div>
+<p>При смене трения подошв задаём один коэффициент всем трём погодным позам. Зацеп задаём всем валунам. В опытах с весами показаны доли нагрузки и обуви, в опытах со струёй изменён угол обоих профилей.</p>
+</section>
+<section>
+<h2>Сколько зацепа нужно на грязи</h2>
+<p>Для выбранного тела сравниваем берёзу и передний упор в позе для валуна с выемками. Меняем только доступный зацеп при каждой базе. Показываем проверенные точки, без интерполяции между ними.</p>
+<h3>Минимальный зацеп для отставания не больше 0,5°</h3><p id="limits"></p><div class="scroll"><table id="probes"></table></div>
+</section>
+<section>
+<h2>Как читать результат</h2>
+<p>Критерий гипотезы требует преимущества берёзы больше 0,5° при каждой базе рук для каждого тела и каждой погоды. Для опровержения универсального преимущества достаточно одного контрпримера. Пограничные места отдельно зависят от условного второго балла.</p>
+<p>У каждой локации один разворот на три погоды. В режиме «Худшая погода» берём минимум трёх уклонов. Новая серия в симуляторе может выбрать другие позы и дать другие результаты. Модель не прогнозирует падение или безопасность человека.</p>
+</section>
+</main>
 <script>
-const data=__DATA__, caps=Object.keys(data).map(Number), colors=['#73edc4','#82b9ff','#ffc466','#ff938e']
-const base=document.querySelector('#base'), mode=document.querySelector('#mode'), presets=document.querySelector('#presets')
-const fmt=v=>String(v||'—').replace('.',',')
-let byPose=false
-for(const n of [10,100,200,350,500,750]){
- const b=document.createElement('button');b.textContent=n;b.onclick=()=>select(n);presets.append(b)
+const data=__DATA__;
+const by=id=>document.getElementById(id);
+const colors=['#667588','#008253','#8b4db0','#d47300','#006bb2'];
+const num=x=>x.toLocaleString('ru-RU',{maximumFractionDigits:2});
+const deg=x=>x==null?'—':num(x)+'°';
+const tick=x=>x==null?'—':deg(x/10);
+const names=data.sites;
+const header=first=>'<tr><th>'+first+'</th>'+names.map(n=>'<th>'+n+'</th>').join('')+'</tr>';
+function draw(){
+ const b=by('body').selectedIndex,w=by('weather').selectedIndex, cap=+by('cap').value;
+ const series=data.groups[b*4+w], [_,values,label]=series[cap/10-1];
+ const X=v=>44+632*(v-10)/740, Y=v=>305-284*v/450;
+ let svg='';
+ for(let y=0;y<=45;y+=5)svg+='<path stroke="#e1e9e3" d="M44 '+Y(y*10)+'h632"/><text x="34" y="'+(Y(y*10)+5)+'" text-anchor="end">'+y+'</text>';
+ for(let x of [10,100,200,300,400,500,600,700,750])svg+='<text x="'+X(x)+'" y="332" text-anchor="middle">'+x+'</text>';
+ svg+='<path stroke="#59756e" stroke-dasharray="4 5" d="M'+X(cap)+' 21V305"/>';
+ names.forEach((n,i)=>{
+  let d='',pen=false;
+  for(let [x,v] of series){
+   if(v[i]==null){pen=false;continue}
+   d+=(pen?'L':'M')+X(x)+' '+Y(v[i]);pen=true;
+  }
+  if(d)svg+='<path stroke="'+colors[i]+'" stroke-width="3" fill="none" d="'+d+'"/>';
+  if(values[i]!=null)svg+='<circle r="5" fill="'+colors[i]+'" cx="'+X(cap)+'" cy="'+Y(values[i])+'"/>';
+ });
+ by('graph').innerHTML=svg;
+ by('value').textContent=cap+' Н';
+ by('actual').textContent='Лимит профиля '+num(cap*(b===2?0.52:1))+' Н';
+ by('legend').innerHTML=names.map((n,i)=>'<div><span><i style="background:'+colors[i]+'"></i>'+n+'</span><b>'+tick(values[i])+'</b></div>').join('');
+ by('summary').textContent=({Берёза:'Берёза впереди',Альтернатива:'Другая локация впереди'})[label]||label;
+ by('counts').textContent='Берёза опережает лучшую альтернативу больше чем на 0,5° при '+series.filter(p=>p[2]==='Берёза').length+' из 75 настроек. Ничьих — '+series.filter(p=>p[2]==='Ничья').length+'.';
+ by('delta').textContent='При уменьшении шага с 1° до 0,5° максимальное изменение по всем кривым — '+tick(data.delta)+'. Уточнение до 0,1°.';
+ const rows=data.places.filter(p=>p[1]===b&&p[2]===(w===3?-1:w));
+ let table=header('Изменение');
+ for(let [key,name] of Object.entries(data.names)){
+  table+='<tr><td>'+name+'</td>';
+  names.forEach((n,i)=>{
+   const item=rows.find(p=>p[0]===key&&p[3]===i), base=rows.find(p=>p[0]==='base'&&p[3]===i);
+   table+='<td class="'+(item[4]!==base[4]?'changed':'')+'">'+(item[4]??'—')+' · <span>'+deg(item[5])+'</span></td>';
+  });
+  table+='</tr>';
+ }
+ by('places').innerHTML=table;
+ by('limits').innerHTML=data.edges.filter(e=>e.body===b).map(e=>{
+  const h=e.percent;
+  if(e.tree==null)return e.base+' Н — у берёзы нет диапазона.';
+  if(h==null)return e.base+' Н — валун отстаёт даже при полном зацепе.';
+  const margin=e.ticks[h]-e.tree;
+  return e.base+' Н — от '+h+'% ('+num(h*3.5)+' Н). Валун '+deg(e.ticks[h])+', берёза '+deg(e.tree)+(margin>0.50001?' · валун впереди.':' · ничья.');
+ }).join('<br>');
+ by('probes').innerHTML='<tr><th>База рук</th><th>Зацеп</th><th>Берёза</th><th>Валун</th><th>Сравнение</th></tr>'+data.probes.filter(p=>p[0]===b).map(([body,base,hook,t,r,l])=>'<tr><td>'+base+' Н</td><td>'+num(hook)+' Н</td><td>'+tick(t)+'</td><td>'+tick(r)+'</td><td>'+(l==='Альтернатива'?'Валун':l)+'</td></tr>').join('');
 }
-const select=n=>{base.value=n;render()}
-const names=()=>byPose?['Хват за ствол','Упор спереди','Без опоры','Упор сзади']:['Берёза','Валун','Открытый склон']
-const rows=(n,i)=>data[n][i].slice(...(byPose?[3,7]:[0,3]))
-function chart(i,n){
- const x=t=>42+500*(t-10)/740, y=v=>20+(32-v)*(byPose?4.75:19)
- let a='<svg role="img" aria-label="Успешные проверки по лимиту рук" viewBox="0 0 570 203">'
- for(const v of (byPose?[0,8,16,24,32]:[24,26,28,30,32]))a+='<path stroke="#304958" d="M42 '+y(v)+'h500"/><text x="12" y="'+(y(v)+4)+'">'+v+'</text>'
- for(const v of [10,150,300,450,600,750])a+='<text x="'+x(v)+'" text-anchor="middle" y="193">'+v+'</text>'
- names().forEach((name,j)=>{
- const points=caps.map(t=>[x(t),y(rows(t,i).find(r=>r[byPose?2:1]===name)[10])])
- a+='<polyline stroke="'+colors[j]+'" fill="none" stroke-width="2.6" stroke-dasharray="'+['none','9 4','3 5','12 3 2 3'][j]+'" points="'+points.join(' ')+'"/>'
- })
- a+='<path stroke="#ebf8ff" stroke-width="1" d="M'+x(n)+' 10V172"/>'
- rows(n,i).forEach(r=>a+='<circle cx="'+x(n)+'" cy="'+y(r[10])+'" r="4" fill="'+colors[names().indexOf(r[byPose?2:1])]+'"/>')
- return a+'</svg>'
-}
-function render(){
- const n=Number(base.value)
- document.querySelector('#value').textContent=n+' Н'
- mode.textContent=byPose?'Показать три локации':'Показать четыре позы'
- for(const b of presets.children)b.classList.toggle('active',Number(b.textContent)===n)
- document.querySelectorAll('article').forEach((el,i)=>{
- const group=rows(n,i), r=group[0]
- const first=caps.find(t=>rows(t,i)[0][10]==='32')
- const birch=rows(n,i).find(t=>t[1]==='Берёза')
- let top=group.filter(t=>t[0]==='1').map(t=>t[byPose?2:1]).join(' и ')
- el.innerHTML='<div class="row"><h2>'+['Мужской','Женский'][i]+' профиль</h2><strong>'+fmt(+r[7])+' Н</strong></div>'+
- '<p class="lead">'+top+'　·　'+r[10]+' из 32</p>'+chart(i,n)+
- '<table><thead><tr><th>№</th><th>'+(byPose?'Поза':'Место')+'</th><th>Сухо</th><th>Мокро</th><th>Всего</th><th>Баллы</th></tr></thead><tbody>'+
- group.map(t=>'<tr><td>'+t[0]+'</td><td>'+t[byPose?2:1]+'</td><td>'+t[8]+'</td><td>'+t[9]+'</td><td>'+t[10]+'</td><td>'+fmt(t[11])+'</td></tr>').join('')+
- '</tbody></table><table><thead><tr><th></th><th>Техника</th><th>Азимут</th><th>Таз</th><th>Наклон</th><th>Сдвиг</th></tr></thead><tbody>'+
- group.map(t=>'<tr><td>'+t[0]+'</td><td>'+t[2]+'</td>'+(+t[10]?'<td>'+t[3]+'°</td><td>'+t[4]+' см</td><td>'+t[5]+'°</td><td>'+(+t[6]>0?'+':'')+t[6]+' см</td>':'<td colspan="4">Нет успешной позы</td>')+'</tr>').join('')+'</tbody></table>'+
- '<p class="detail">Берёза при этой базе прошла <b>'+birch[10]+' из 32</b> проверок. Первый полный результат на сетке при базе <b>'+first+' Н</b> (лимит рук '+fmt(+rows(first,i)[0][7])+' Н).</p>'
- const svg=el.querySelector('svg')
- svg.onclick=e=>{const box=svg.getBoundingClientRect();select(10+10*Math.round(74*((e.clientX-box.left)*570/box.width-42)/500))}
- })
- document.querySelector('.legend').innerHTML=names().map((t,j)=>'<span style="--color:'+colors[j]+'">'+t+'</span>').join('')
-}
-base.oninput=render;mode.onclick=()=>{byPose=!byPose;render()};render()
+for(let id of ['body','weather','cap'])by(id).oninput=draw;
+draw();
 </script></html>

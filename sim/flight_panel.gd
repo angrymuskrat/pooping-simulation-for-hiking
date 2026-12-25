@@ -68,7 +68,7 @@ func refresh():
 	cargo=[]
 	stream=[]
 	if host.pose and host.pose.issue=="":
-		var f=Flight.new(host.pose,host.mode,host.wet)
+		var f=Flight.new(host.pose,host.mode,host.weather)
 		cargo=f.loads()
 		if profile!=2:
 			stream=f.jets(Flight.OFFSET[profile] if demo else offset.value,Flight.ANGLE[profile] if demo else angle.value)

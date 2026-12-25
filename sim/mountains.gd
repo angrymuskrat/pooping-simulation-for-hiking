@@ -1,5 +1,6 @@
 extends Node3D
 # All scenery is generated once. Pose updates only move the local contact plane.
+const Params=preload("res://parameters.gd")
 const SURFACE=preload("res://art/surface.gdshader")
 const SKY=preload("res://art/valley.gdshader")
 const FOREST=preload("res://art/forest.png")
@@ -13,7 +14,7 @@ var stones=Node3D.new()
 var props=[]
 var mats=[]
 var sky=ShaderMaterial.new()
-var terrain=preload("res://sight.gd").new()
+var terrain=preload("res://terrain.gd").new()
 var last=-1
 var diagram=MeshInstance3D.new()
 var st
@@ -85,6 +86,14 @@ func stone(p,w,h,d,prop=false):
 	var tint=Color.WHITE*rng.randf_range(0.61,1.08)
 	var count=12 if prop else 7
 	var a=ring(p-U*h*0.49,w,d,count,0.12,0,0.60)
+	if prop:
+		# Extend the buried skirt without moving the hand contact surface.
+		var base=a[0].y
+		for point in a:
+			base=minf(base,ground(point.x,point.z)-Vector2(point.x,point.z).length()*tan(deg_to_rad(Params.MAX_SLOPE_DEG)))
+		var skirt=a.duplicate()
+		for i in count: skirt[i].y=base-0.05
+		link(skirt,a,tint)
 	var b=ring(p+U*h*0.12,w*1.07,d*1.06,count,0.11,0.03,0.60)
 	var c=ring(p+U*h*0.39,w*0.96,d*0.95,count,0.09,0,0.60)
 	var top=ring(p+U*h*0.50,w*0.83,d*0.79,count,0.035,0,0.62)
@@ -259,7 +268,8 @@ func profile(enabled):
 	woods.visible=not enabled and last==1
 	stones.visible=not enabled and last!=1
 
-func configure(p,mode):
+func configure(p,mode,hook=0.0):
+	if mode>=2: props[mode].material_override.set_shader_parameter("hook",hook)
 	diagram.basis=p.sole
 	var forest=mode==1
 	if last!=mode:
