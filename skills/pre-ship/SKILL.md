@@ -161,7 +161,7 @@ A check that never ran proves nothing. Run each kind of code the diff touches ag
 
 - **Model code** (`pose`, `balance`, `optimizer`, `series`, `flight`, `sight`, `paper_model`): the headless tests that cover it, and for the balance solver the pair `test_balance.gd` → `test_reference.py`, in that order, so SciPy checks the cases this commit wrote.
 - **Anything drawn**: one run with a window, not only `--headless` — headless has no renderer, so shaders, screenshots and frame timing are not exercised there. Look at the screenshot.
-- **Series, tables and the report**: regenerate the tables and run `strength_report.py` when the diff touches the series, the columns or the result states. Say how long the run took.
+- **Series, tables and the report**: run the `recompute-results` skill when the diff touches the model, the series, the columns or the result states, and carry its report here.
 - **The exported build**: `./export.ps1` and one start of `build/Birch.exe` when the diff touches resources, `project.godot`, `export_presets.cfg`, file paths or the startup flags.
 - **The presentation**: `test_presentation.gd`, and a look at the affected scenes, when the diff changes a number or a scene the show uses.
 

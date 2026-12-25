@@ -24,6 +24,7 @@ needed for the current task. Announce the selected skill and its purpose.
 | Any proposed fix, design, or review recommendation | [simplest-fix-first](skills/simplest-fix-first/SKILL.md) | State the concrete gap and choose the smallest change that closes it. Larger changes need a demonstrated failure of the simple fix. |
 | Debugging, a wrong number or disputed behaviour | [deep-investigation](skills/deep-investigation/SKILL.md) | Reproduce with one command, trace the number from the screen or table back to the solver, verify hypotheses against runs. |
 | New behaviour, parameter, result state, table column or guard; a review finding that a path lacks it; a fix of such a finding | [path-matrix](skills/path-matrix/SKILL.md) | List every path that computes, shows, writes or restates the changed thing and close each with code and a test, or name it as not covered. Used before code, before the PR and after each review fix. |
+| After a change to the model, the series, the scoring or the table format; checking that committed tables match the code | [recompute-results](skills/recompute-results/SKILL.md) | Rerun the series, profiles, strength sweep, report and presentation check in order; show which committed tables under `build/` changed; find the hand-typed copies of the old numbers in the README, speech, slides and tests. Does not commit. |
 | Before a commit, completion claim, or PR | [pre-ship](skills/pre-ship/SKILL.md) | Audit input shapes, callers, sibling paths, caches, real runs, naming, peer conventions, comments and the claims in texts; report verified and unverified cases and a Coverage block for the PR description. |
 | Code or PR review | [review-advanced](skills/review-advanced/SKILL.md) | Review fresh code and live threads, reproduce findings by running; report evidence, coverage map and comment hygiene separately. Output in chat by default. |
 | What in a PR is unneeded, excessive, out of scope or inconsistent | [sloppy-job-review](skills/sloppy-job-review/SKILL.md) | Rate every change Positive, Negative or Neutral against the stated goal, existing code, consumers and conventions. Read-only, verdicts in chat; post inline only on request. |
@@ -45,7 +46,9 @@ needed for the current task. Announce the selected skill and its purpose.
    preserve unrelated changes.
 4. Implement one observable behaviour at a time, red then green, following
    AGENTS.md's test and comment rules.
-5. Run the relevant checks from AGENTS.md and `pre-ship`; report what was and
+5. When the change reaches the model, the series or the tables, run
+   `recompute-results` before the audit, so the audit sees the new numbers.
+6. Run the relevant checks from AGENTS.md and `pre-ship`; report what was and
    was not probed. A diff past roughly 3000 changed lines or 40 files goes
    through `sloppy-job-review` first and is split where it can be. Use
    `review-advanced` when a separate review is required.

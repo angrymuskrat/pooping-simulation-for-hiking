@@ -21,6 +21,8 @@ Copy these together, into the same directory:
 - `walkthrough` refers to `grilling`, `feynman` and `deep-investigation`.
 - `sloppy-job-review` needs its `references/` folder for inline mode.
 - `simplest-fix-first` refers to `path-matrix` and `feynman`.
+- `recompute-results` needs its `scripts/` folder and refers to
+  `deep-investigation` and `path-matrix`.
 
 ## Where the skills came from
 
@@ -28,4 +30,5 @@ They are adapted from the skill set of another repository of the same author.
 Skills tied to that product (issue tracker, service integrations, the web UI
 design tool, the local PR review/fix loop) were left out. In the ones kept, the examples, path lists
 and checks were rewritten for this simulator; `grilling`, `grill-with-docs`,
-`domain-modeling` and `feynman` are unchanged.
+`domain-modeling` and `feynman` are unchanged. `recompute-results` was written
+for this project.
