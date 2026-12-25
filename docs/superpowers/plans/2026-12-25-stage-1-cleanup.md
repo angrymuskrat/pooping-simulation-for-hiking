@@ -43,12 +43,10 @@
 
 ### Task 0: Рабочая ветка
 
-- [ ] **Step 1:** Код лежит в `codex/hiking-simulator`, а текущая ветка отстаёт от неё на один коммит. Подтянуть его:
+- [ ] **Step 1:** Код лежит в `codex/hiking-simulator`, а в текущей ветке только бэклог и план. Влить код:
 
-Run: `git merge --ff-only codex/hiking-simulator`
-Expected: `Fast-forward`; `git log -1 --format=%h` выводит `3fc720f`.
-
-- [ ] **Step 2:** Закоммитить бэклог и план: `docs: add realism backlog and stage 1 plan`.
+Run: `git merge --no-edit codex/hiking-simulator`
+Expected: слияние без конфликтов; `git merge-base --is-ancestor 3fc720f HEAD` завершается с кодом 0, `sim/project.godot` и `docs/backlog.md` на месте.
 
 ### Task 1: Эталон и общий запуск (Т01)
 
