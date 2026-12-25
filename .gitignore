@@ -1,0 +1,7 @@
+.idea/
+.tools/
+.venv/
+build/
+.godot/
+__pycache__/
+*.log
